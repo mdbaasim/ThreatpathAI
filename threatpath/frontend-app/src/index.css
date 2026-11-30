@@ -1,4 +1,10 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;600&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --color-slate-950: #070a12;
+}
 
 :root {
   --bg-deep: #0a0910;
@@ -22,24 +28,26 @@
   --accent-amber: #fbbf24;
 }
 
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+@layer base {
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
 
-html, body, #root {
-  height: 100%;
-  width: 100%;
-  overflow: hidden;
-  background-color: var(--bg-deep);
-  color: var(--text-primary);
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  letter-spacing: normal;
-  line-height: 1.5;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  html, body, #root {
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+    background-color: var(--bg-deep);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    letter-spacing: normal;
+    line-height: 1.5;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 }
 
 /* Sharp, crystal-clear official dashboard metrics with tabular figures */
@@ -221,22 +229,6 @@ code, pre {
   color: #0f172a !important;
 }
 
-.theme-light h1,
-.theme-light h2,
-.theme-light h3,
-.theme-light h4,
-.theme-light strong,
-.theme-light b,
-.theme-light th {
-  color: #0f172a !important;
-}
-
-.theme-light p,
-.theme-light td,
-.theme-light label {
-  color: #1e293b !important;
-}
-
 .theme-light .bg-3d-ambient {
   background: radial-gradient(ellipse 90% 60% at 50% 0%, #ffffff 0%, #f1f5f9 100%) !important;
 }
@@ -283,11 +275,7 @@ code, pre {
   transform: translateY(-2px);
 }
 
-/* Strict High-Contrast Dark Text in Light Mode */
-.theme-light .text-white {
-  color: #0f172a !important;
-}
-
+/* Table & Contrast Polish in Light Mode (Semantic colors handled natively in App.jsx) */
 .theme-light .text-\[\#cbd5e1\] {
   color: #334155 !important;
 }

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Activity, Layers, ShieldAlert, Network, Terminal, Settings, BookOpen,
   Play, ShieldCheck, AlertTriangle, Sparkles, Menu, X,
-  Check, Radio, RefreshCw, Search, ArrowRight, Shield, Pause, PlayCircle,
+  Check, Radio, RefreshCw, Search, ArrowRight, Pause, PlayCircle,
   Sun, Moon
 } from 'lucide-react';
 import {
@@ -569,13 +569,13 @@ export default function App() {
         {/* ---------------- CRISP HEADER WITH CENTERED LIVE TELEMETRY STRIP ---------------- */}
         <header className={`h-[68px] border-b ${isLight ? 'border-slate-200 bg-white/90 shadow-sm' : 'border-[rgba(255,255,255,0.07)] bg-[#110e19]/80'} backdrop-blur-2xl px-6 flex items-center justify-between shrink-0 relative`}>
           
-          <div className="flex items-center">
-            <h1 className={`text-xl font-bold ${isLight ? 'text-slate-900' : 'text-white'} tracking-tight leading-tight`}>
+          <div className="flex items-center min-w-0 max-w-[30%] xl:max-w-[33%]">
+            <h1 className={`text-xl font-bold ${isLight ? 'text-slate-900' : 'text-white'} tracking-tight leading-tight truncate`}>
               {activeNav === 'dashboard' && 'Threat Modeling & Security Validation'}
               {activeNav === 'topology' && 'ECU Architecture & Network Topology'}
               {activeNav === 'threats' && 'STRIDE & ISO 21434 Threat Matrix'}
               {activeNav === 'paths' && 'Multi-Hop Exploit Graph'}
-              {activeNav === 'sandbox' && 'Live Virtual SocketCAN Hardware Sniffer'}
+              {activeNav === 'sandbox' && 'Virtual SocketCAN Sniffer'}
               {activeNav === 'standards' && 'Regulatory Standards & Compliance'}
               {activeNav === 'settings' && 'System Configuration'}
             </h1>
