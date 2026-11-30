@@ -38,6 +38,7 @@ class Threat(BaseModel):
     status: str  # "Unverified", "Confirmed Exploit", "Mitigated"
     mitigation: str
     mitigation_applied: bool = False
+    remediation_status: Optional[str] = None
     evidence_log: Optional[str] = None
 
 class AttackStep(BaseModel):

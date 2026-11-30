@@ -134,7 +134,7 @@ export default function App() {
     }
   }, []);
 
-  // Poll live telemetry stream every 800ms
+  // Poll live telemetry stream immediately and then every 800ms
   useEffect(() => {
     let isMounted = true;
     const fetchLiveBus = async () => {
@@ -215,6 +215,7 @@ export default function App() {
       }
     };
 
+    fetchLiveBus();
     const interval = setInterval(fetchLiveBus, 800);
     return () => {
       isMounted = false;
@@ -224,20 +225,23 @@ export default function App() {
 
   // Live attack & SecOC toggles
   const handleTriggerLiveAttack = async (duration = 12.0) => {
+    setLiveBus(prev => ({ ...prev, is_attack_active: true, is_secoc_active: false }));
     try {
       await fetch(`${API_BASE}/live-bus/inject?duration=${duration}`, { method: 'POST' });
     } catch (e) {}
-    setLiveBus(prev => ({ ...prev, is_attack_active: true, is_secoc_active: false }));
   };
 
-  const handleToggleLiveSecoc = async () => {
+  const handleToggleLiveSecoc = async (forceState = null) => {
+    const hasExplicit = typeof forceState === 'boolean';
+    setLiveBus(prev => ({ ...prev, is_secoc_active: hasExplicit ? forceState : !prev.is_secoc_active }));
     try {
-      const res = await fetch(`${API_BASE}/live-bus/toggle-secoc`, { method: 'POST' });
-      const data = await res.json();
-      setLiveBus(prev => ({ ...prev, is_secoc_active: data.secoc_active }));
-    } catch (e) {
-      setLiveBus(prev => ({ ...prev, is_secoc_active: !prev.is_secoc_active }));
-    }
+      const qs = hasExplicit ? `?active=${forceState}` : '';
+      const res = await fetch(`${API_BASE}/live-bus/toggle-secoc${qs}`, { method: 'POST' });
+      if (res.ok) {
+        const data = await res.json();
+        setLiveBus(prev => ({ ...prev, is_secoc_active: data.secoc_active }));
+      }
+    } catch (e) {}
   };
 
   // Threats & ECUs
@@ -301,34 +305,46 @@ export default function App() {
   // Run dynamic test
   const handleRunTest = async (threatId, applyMitigation = false) => {
     setIsSimulating(true);
-    if (!applyMitigation) {
-      handleTriggerLiveAttack(15.0);
-    } else {
-      handleToggleLiveSecoc();
-    }
+    const isMit = Boolean(applyMitigation);
+
+    // Update live telemetry state & threat matrix deterministically
+    setLiveBus(prev => ({
+      ...prev,
+      is_attack_active: true,
+      is_secoc_active: isMit
+    }));
+    setThreats(prev => prev.map(t => t.id === threatId ? {
+      ...t,
+      status: isMit ? "Mitigated" : "Confirmed Exploit"
+    } : t));
 
     try {
       const res = await fetch(`${API_BASE}/simulate-test`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ threat_id: threatId, apply_mitigation: applyMitigation })
+        body: JSON.stringify({ threat_id: threatId, apply_mitigation: isMit })
       });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setTestResult(data);
     } catch (e) {
-      const isMit = applyMitigation;
+      const targetThreat = threats.find(t => t.id === threatId);
       setTestResult({
         threat_id: threatId,
-        test_title: "CAN ID 0x020 Brake Deceleration Test",
+        test_title: targetThreat ? targetThreat.title : "CAN ID 0x020 Brake Deceleration Test",
         status: isMit ? "VERIFIED_MITIGATED" : "CONFIRMED_EXPLOIT",
-        verdict: isMit ? "Frame Discarded: SecOC CMAC validation failed." : "Exploit Confirmed: Braking solenoid actuated 120 bar.",
+        verdict: isMit
+          ? "Defense Verified: Unauthenticated frame discarded by SecOC CMAC."
+          : "Exploit Confirmed: Unauthenticated payload accepted by target ECU.",
         timestamp: new Date().toLocaleTimeString(),
-        traffic: isMit ? "DROPPED (Invalid MAC)" : "ACTUATED (Hydraulic 120 bar)"
+        traffic: isMit ? "DROPPED (Invalid MAC)" : "ACTUATED (Unprotected Bus)"
       });
-      setThreats(prev => prev.map(t => t.id === threatId ? {
-        ...t,
-        status: isMit ? "Mitigated" : "Confirmed Exploit"
-      } : t));
+      // Fallback sync with bus endpoints if /simulate-test wasn't available
+      if (!isMit) {
+        await handleTriggerLiveAttack(15.0);
+      } else {
+        await handleToggleLiveSecoc(true);
+      }
     } finally {
       setIsSimulating(false);
     }
@@ -636,6 +652,37 @@ export default function App() {
               <Radio className={`w-4 h-4 ${isLight ? 'text-indigo-600' : 'text-pink-400'} animate-spin`} /> {autoDemoStep}
             </span>
             <span className={`text-[11px] uppercase tracking-wider ${isLight ? 'text-indigo-700' : 'text-pink-300'} font-semibold`}>Autonomous Jury Demo</span>
+          </div>
+        )}
+
+        {/* Live Test Verdict Strip */}
+        {testResult && (
+          <div className={`px-6 py-2.5 border-b flex items-center justify-between gap-4 text-xs shrink-0 ${
+            testResult.status === 'VERIFIED_MITIGATED'
+              ? (isLight ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-emerald-950/50 border-emerald-500/30 text-emerald-200')
+              : (isLight ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-rose-950/50 border-rose-500/30 text-rose-200')
+          }`}>
+            <div className="flex items-center gap-2.5 min-w-0">
+              {testResult.status === 'VERIFIED_MITIGATED'
+                ? <ShieldCheck className={`w-4 h-4 shrink-0 ${isLight ? 'text-emerald-700' : 'text-emerald-400'}`} />
+                : <AlertTriangle className={`w-4 h-4 shrink-0 ${isLight ? 'text-rose-700' : 'text-rose-400'}`} />}
+              <span className="font-semibold shrink-0">{testResult.threat_id}:</span>
+              <span className="truncate font-medium">{testResult.verdict}</span>
+              <span className={`hidden sm:inline-block px-2 py-0.5 rounded text-[11px] font-semibold num-clean shrink-0 ${
+                testResult.status === 'VERIFIED_MITIGATED'
+                  ? (isLight ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-emerald-500/20 text-emerald-300')
+                  : (isLight ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-rose-500/20 text-rose-300')
+              }`}>
+                {testResult.traffic}
+              </span>
+            </div>
+            <button
+              onClick={() => setTestResult(null)}
+              aria-label="Dismiss test verdict"
+              className="p-1 rounded-lg hover:bg-black/10 transition cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
 

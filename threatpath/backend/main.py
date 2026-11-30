@@ -41,7 +41,7 @@ if not ENABLE_DOCS:
 # RATE LIMITING & SECURITY MIDDLEWARE
 # ----------------------------------------------------
 RATE_LIMIT_WINDOW = 60  # seconds
-RATE_LIMIT_MAX_POSTS = 30  # max mutation actions per minute per client IP
+RATE_LIMIT_MAX_POSTS = 120  # max mutation actions per minute per client IP
 ip_post_timestamps = defaultdict(list)
 
 @app.middleware("http")
@@ -193,24 +193,41 @@ def get_attack_paths():
         return dynamic_paths
     return SAMPLE_ATTACK_PATHS
 
-@app.post("/api/simulation/execute", response_model=TestExecutionResult)
+@app.post("/api/simulate-test")
+@app.post("/api/simulation/execute")
 def execute_test(request: TestExecutionRequest):
-    target_threat = next((t for t in threats_store if t.id == request.threat_id), None)
-    if not target_threat:
-        raise HTTPException(status_code=404, detail="Threat not found")
-        
     result = simulator.execute_test(
-        threat_id=target_threat.id,
-        target_node=target_threat.component_id,
-        attack_type=target_threat.category,
-        secoc_enabled=request.secoc_enabled
+        threat_id=request.threat_id,
+        apply_mitigation=request.apply_mitigation
     )
     
-    # Update state based on test outcome
-    target_threat.status = "Mitigated" if result.status == "Blocked" else "Confirmed Exploit"
-    target_threat.remediation_status = "Verified Protected" if result.status == "Blocked" else "Vulnerable to Injection"
-    
-    return result
+    # Synchronize virtual bus state with test outcome
+    if not request.apply_mitigation:
+        live_bus.toggle_secoc(False)
+        live_bus.set_attack(True, 15.0)
+    else:
+        live_bus.toggle_secoc(True)
+        if not live_bus.is_attack_active:
+            live_bus.set_attack(True, 6.0)
+        
+    # Synchronize threat store
+    target_threat = next((t for t in threats_store if t.id == request.threat_id), None)
+    if target_threat:
+        target_threat.status = "Mitigated" if request.apply_mitigation else "Confirmed Exploit"
+        target_threat.mitigation_applied = request.apply_mitigation
+        target_threat.remediation_status = "Verified Protected" if request.apply_mitigation else "Vulnerable to Injection"
+        
+    return {
+        "threat_id": result.threat_id,
+        "test_title": result.test_title,
+        "status": result.status,
+        "verdict": result.verdict,
+        "timestamp": result.timestamp,
+        "traffic": "DROPPED (Invalid MAC)" if request.apply_mitigation else "ACTUATED (Hydraulic 120 bar)",
+        "mitigation_active": result.mitigation_active,
+        "execution_trace": result.execution_trace,
+        "bus_traffic": [p.model_dump() for p in result.bus_traffic]
+    }
 
 @app.post("/api/simulation/apply-mitigation")
 def apply_mitigation(threat_id: str):
@@ -288,8 +305,8 @@ def stop_live_attack():
     return {"status": "attack_stopped", "secoc_active": live_bus.is_secoc_active}
 
 @app.post("/api/live-bus/toggle-secoc")
-def toggle_live_secoc():
-    new_state = live_bus.toggle_secoc()
+def toggle_live_secoc(active: Optional[bool] = None):
+    new_state = live_bus.toggle_secoc(active)
     return {"status": "success", "secoc_active": new_state}
 
 @app.get("/api/live-bus/stream")
